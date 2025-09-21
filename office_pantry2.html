@@ -1,0 +1,2093 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PantryPro - Office Pantry Management</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .gradient-bg { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+        .card-hover { transition: all 0.3s ease; }
+        .card-hover:hover { transform: translateY(-2px); box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1); }
+        .login-bg { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+        .floating-animation { animation: float 6s ease-in-out infinite; }
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-20px); }
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // Mock Authentication API
+        class AuthAPI {
+            constructor() {
+                this.users = [
+                    { 
+                        id: 1, 
+                        email: 'admin@pantrypro.com', 
+                        password: 'admin123', 
+                        role: 'admin', 
+                        name: 'Admin User',
+                        verified: true,
+                        verificationCode: null
+                    },
+                    { 
+                        id: 2, 
+                        email: 'vendor@pantrypro.com', 
+                        password: 'vendor123', 
+                        role: 'vendor', 
+                        name: 'Vendor User',
+                        verified: true,
+                        verificationCode: null
+                    }
+                ];
+                this.currentUser = null;
+                this.pendingVerifications = new Map();
+            }
+
+            async login(email, password) {
+                return new Promise((resolve, reject) => {
+                    setTimeout(() => {
+                        const user = this.users.find(u => u.email === email && u.password === password);
+                        if (user) {
+                            if (!user.verified) {
+                                reject({ message: 'Please verify your email before logging in', needsVerification: true, email });
+                                return;
+                            }
+                            this.currentUser = user;
+                            resolve({ user: { id: user.id, email: user.email, role: user.role, name: user.name } });
+                        } else {
+                            reject({ message: 'Invalid email or password' });
+                        }
+                    }, 1000);
+                });
+            }
+
+            async register(email, password, role, name) {
+                return new Promise((resolve, reject) => {
+                    setTimeout(() => {
+                        const existingUser = this.users.find(u => u.email === email);
+                        if (existingUser) {
+                            reject({ message: 'User with this email already exists' });
+                            return;
+                        }
+
+                        const verificationCode = Math.floor(100000 + Math.random() * 900000).toString();
+                        const newUser = {
+                            id: this.users.length + 1,
+                            email,
+                            password,
+                            role,
+                            name,
+                            verified: false,
+                            verificationCode
+                        };
+
+                        this.users.push(newUser);
+                        this.pendingVerifications.set(email, verificationCode);
+                        
+                        // Simulate sending email
+                        console.log(`Verification code for ${email}: ${verificationCode}`);
+                        
+                        resolve({ message: 'Registration successful! Please check your email for verification code.', email });
+                    }, 1000);
+                });
+            }
+
+            async verifyEmail(email, code) {
+                return new Promise((resolve, reject) => {
+                    setTimeout(() => {
+                        const user = this.users.find(u => u.email === email);
+                        if (!user) {
+                            reject({ message: 'User not found' });
+                            return;
+                        }
+
+                        if (user.verificationCode === code || this.pendingVerifications.get(email) === code) {
+                            user.verified = true;
+                            user.verificationCode = null;
+                            this.pendingVerifications.delete(email);
+                            resolve({ message: 'Email verified successfully! You can now log in.' });
+                        } else {
+                            reject({ message: 'Invalid verification code' });
+                        }
+                    }, 800);
+                });
+            }
+
+            async resendVerificationCode(email) {
+                return new Promise((resolve, reject) => {
+                    setTimeout(() => {
+                        const user = this.users.find(u => u.email === email);
+                        if (!user) {
+                            reject({ message: 'User not found' });
+                            return;
+                        }
+
+                        if (user.verified) {
+                            reject({ message: 'Email is already verified' });
+                            return;
+                        }
+
+                        const newCode = Math.floor(100000 + Math.random() * 900000).toString();
+                        user.verificationCode = newCode;
+                        this.pendingVerifications.set(email, newCode);
+                        
+                        console.log(`New verification code for ${email}: ${newCode}`);
+                        resolve({ message: 'New verification code sent to your email!' });
+                    }, 800);
+                });
+            }
+
+            async forgotPassword(email) {
+                return new Promise((resolve, reject) => {
+                    setTimeout(() => {
+                        const user = this.users.find(u => u.email === email);
+                        if (!user) {
+                            reject({ message: 'No account found with this email address' });
+                            return;
+                        }
+
+                        const resetCode = Math.floor(100000 + Math.random() * 900000).toString();
+                        user.resetCode = resetCode;
+                        
+                        console.log(`Password reset code for ${email}: ${resetCode}`);
+                        resolve({ message: 'Password reset code sent to your email!', email });
+                    }, 1000);
+                });
+            }
+
+            async resetPassword(email, code, newPassword) {
+                return new Promise((resolve, reject) => {
+                    setTimeout(() => {
+                        const user = this.users.find(u => u.email === email);
+                        if (!user || user.resetCode !== code) {
+                            reject({ message: 'Invalid reset code' });
+                            return;
+                        }
+
+                        user.password = newPassword;
+                        user.resetCode = null;
+                        resolve({ message: 'Password reset successfully! You can now log in with your new password.' });
+                    }, 800);
+                });
+            }
+
+            logout() {
+                this.currentUser = null;
+            }
+
+            getCurrentUser() {
+                return this.currentUser;
+            }
+        }
+
+        // Mock Backend API (existing code)
+        class PantryAPI {
+            constructor() {
+                this.items = [
+                    { id: 1, name: 'Coffee', category: 'Beverages', price: 15, stock: 50, consumed: 25 },
+                    { id: 2, name: 'Tea', category: 'Beverages', price: 10, stock: 30, consumed: 18 },
+                    { id: 3, name: 'Biscuits', category: 'Snacks', price: 25, stock: 20, consumed: 12 },
+                    { id: 4, name: 'Sugar', category: 'Supplies', price: 5, stock: 100, consumed: 45 },
+                    { id: 5, name: 'Milk', category: 'Dairy', price: 8, stock: 15, consumed: 22 }
+                ];
+                
+                this.consumptionLogs = [
+                    { id: 1, itemId: 1, quantity: 15, date: '2024-01-15', department: 'Marketing', type: 'employee' },
+                    { id: 2, itemId: 2, quantity: 8, date: '2024-01-15', department: 'IT', type: 'visitor' },
+                    { id: 3, itemId: 3, quantity: 5, date: '2024-01-15', department: 'HR', type: 'employee' }
+                ];
+
+                this.invoices = [
+                    { id: 1, month: 'January 2024', total: 28450, status: 'pending', items: [] },
+                    { id: 2, month: 'December 2023', total: 32100, status: 'paid', items: [] }
+                ];
+            }
+
+            // Items API
+            async getItems() {
+                return new Promise(resolve => {
+                    setTimeout(() => resolve(this.items), 500);
+                });
+            }
+
+            async updateItemPrice(itemId, newPrice) {
+                return new Promise(resolve => {
+                    setTimeout(() => {
+                        const item = this.items.find(i => i.id === itemId);
+                        if (item) {
+                            item.price = newPrice;
+                        }
+                        resolve(item);
+                    }, 300);
+                });
+            }
+
+            async updateStock(itemId, newStock) {
+                return new Promise(resolve => {
+                    setTimeout(() => {
+                        const item = this.items.find(i => i.id === itemId);
+                        if (item) {
+                            item.stock = newStock;
+                        }
+                        resolve(item);
+                    }, 300);
+                });
+            }
+
+            // Consumption API
+            async logConsumption(consumption) {
+                return new Promise(resolve => {
+                    setTimeout(() => {
+                        const newLog = {
+                            id: this.consumptionLogs.length + 1,
+                            ...consumption,
+                            date: new Date().toISOString().split('T')[0]
+                        };
+                        this.consumptionLogs.push(newLog);
+                        
+                        // Update consumed quantity
+                        const item = this.items.find(i => i.id === consumption.itemId);
+                        if (item) {
+                            item.consumed += consumption.quantity;
+                            item.stock = Math.max(0, item.stock - consumption.quantity);
+                        }
+                        
+                        resolve(newLog);
+                    }, 300);
+                });
+            }
+
+            async getConsumptionLogs() {
+                return new Promise(resolve => {
+                    setTimeout(() => resolve(this.consumptionLogs), 500);
+                });
+            }
+
+            // Invoice API
+            async generateInvoice(month) {
+                return new Promise(resolve => {
+                    setTimeout(() => {
+                        const invoiceItems = this.items.map(item => ({
+                            name: item.name,
+                            quantity: item.consumed,
+                            price: item.price,
+                            total: item.consumed * item.price
+                        }));
+                        
+                        const total = invoiceItems.reduce((sum, item) => sum + item.total, 0);
+                        
+                        const invoice = {
+                            id: this.invoices.length + 1,
+                            month,
+                            total,
+                            status: 'pending',
+                            items: invoiceItems,
+                            generatedDate: new Date().toISOString().split('T')[0]
+                        };
+                        
+                        this.invoices.push(invoice);
+                        resolve(invoice);
+                    }, 1000);
+                });
+            }
+
+            async downloadInvoice(invoiceId) {
+                return new Promise(resolve => {
+                    setTimeout(() => {
+                        const invoice = this.invoices.find(i => i.id === invoiceId);
+                        if (invoice) {
+                            // Generate PDF-like content
+                            const pdfContent = this.generatePDFContent(invoice);
+                            resolve(pdfContent);
+                        }
+                    }, 800);
+                });
+            }
+
+            generatePDFContent(invoice) {
+                return `
+PANTRY PRO INVOICE
+==================
+Invoice ID: INV-${invoice.id.toString().padStart(4, '0')}
+Month: ${invoice.month}
+Generated: ${invoice.generatedDate}
+Status: ${invoice.status.toUpperCase()}
+
+ITEMS CONSUMED:
+${invoice.items.map(item => 
+    `${item.name.padEnd(15)} | Qty: ${item.quantity.toString().padStart(3)} | Rate: ₹${item.price.toString().padStart(4)} | Total: ₹${item.total.toString().padStart(6)}`
+).join('\n')}
+
+TOTAL AMOUNT: ₹${invoice.total}
+
+Thank you for your business!
+                `;
+            }
+        }
+
+        // Initialize APIs
+        const authAPI = new AuthAPI();
+        const api = new PantryAPI();
+
+        // Main App Component
+        const App = () => {
+            const [currentUser, setCurrentUser] = React.useState(null);
+            const [currentScreen, setCurrentScreen] = React.useState('login');
+            const [items, setItems] = React.useState([]);
+            const [loading, setLoading] = React.useState(false);
+
+            React.useEffect(() => {
+                // Check if user is already logged in
+                const user = authAPI.getCurrentUser();
+                if (user) {
+                    setCurrentUser(user);
+                    setCurrentScreen('dashboard');
+                    loadItems();
+                }
+            }, []);
+
+            const loadItems = async () => {
+                setLoading(true);
+                try {
+                    const data = await api.getItems();
+                    setItems(data);
+                } catch (error) {
+                    console.error('Error loading items:', error);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            const handleLogin = async (email, password) => {
+                try {
+                    const response = await authAPI.login(email, password);
+                    setCurrentUser(response.user);
+                    setCurrentScreen('dashboard');
+                    await loadItems();
+                    return response;
+                } catch (error) {
+                    throw error;
+                }
+            };
+
+            const handleLogout = () => {
+                authAPI.logout();
+                setCurrentUser(null);
+                setCurrentScreen('login');
+                setItems([]);
+            };
+
+            const renderScreen = () => {
+                if (!currentUser) {
+                    switch (currentScreen) {
+                        case 'login':
+                            return <LoginScreen onLogin={handleLogin} setCurrentScreen={setCurrentScreen} authAPI={authAPI} />;
+                        case 'register':
+                            return <RegisterScreen setCurrentScreen={setCurrentScreen} authAPI={authAPI} />;
+                        case 'verify':
+                            return <VerificationScreen setCurrentScreen={setCurrentScreen} authAPI={authAPI} />;
+                        case 'forgot':
+                            return <ForgotPasswordScreen setCurrentScreen={setCurrentScreen} authAPI={authAPI} />;
+                        case 'reset':
+                            return <ResetPasswordScreen setCurrentScreen={setCurrentScreen} authAPI={authAPI} />;
+                        default:
+                            return <LoginScreen onLogin={handleLogin} setCurrentScreen={setCurrentScreen} authAPI={authAPI} />;
+                    }
+                }
+
+                switch (currentScreen) {
+                    case 'dashboard':
+                        return <Dashboard setCurrentScreen={setCurrentScreen} items={items} userRole={currentUser.role} />;
+                    case 'consumption':
+                        return <ConsumptionLogging items={items} api={api} loadItems={loadItems} setCurrentScreen={setCurrentScreen} />;
+                    case 'inventory':
+                        return <InventoryManagement items={items} api={api} loadItems={loadItems} setCurrentScreen={setCurrentScreen} />;
+                    case 'pricing':
+                        return <PricingManagement items={items} api={api} loadItems={loadItems} setCurrentScreen={setCurrentScreen} />;
+                    case 'invoicing':
+                        return <InvoiceGeneration api={api} setCurrentScreen={setCurrentScreen} />;
+                    case 'reports':
+                        return <ReportsAnalytics items={items} api={api} setCurrentScreen={setCurrentScreen} />;
+                    default:
+                        return <Dashboard setCurrentScreen={setCurrentScreen} items={items} userRole={currentUser.role} />;
+                }
+            };
+
+            return (
+                <div className="min-h-screen bg-gray-50">
+                    {currentUser && (
+                        <Navigation 
+                            currentScreen={currentScreen} 
+                            setCurrentScreen={setCurrentScreen}
+                            currentUser={currentUser}
+                            onLogout={handleLogout}
+                        />
+                    )}
+                    {loading && <LoadingSpinner />}
+                    {renderScreen()}
+                </div>
+            );
+        };
+
+        // Login Screen Component
+        const LoginScreen = ({ onLogin, setCurrentScreen, authAPI }) => {
+            const [email, setEmail] = React.useState('');
+            const [password, setPassword] = React.useState('');
+            const [loading, setLoading] = React.useState(false);
+            const [error, setError] = React.useState('');
+            const [showPassword, setShowPassword] = React.useState(false);
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                setError('');
+                setLoading(true);
+
+                try {
+                    await onLogin(email, password);
+                } catch (err) {
+                    setError(err.message);
+                    if (err.needsVerification) {
+                        setTimeout(() => {
+                            setCurrentScreen('verify');
+                        }, 2000);
+                    }
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            const quickLogin = (role) => {
+                if (role === 'admin') {
+                    setEmail('admin@pantrypro.com');
+                    setPassword('admin123');
+                } else {
+                    setEmail('vendor@pantrypro.com');
+                    setPassword('vendor123');
+                }
+            };
+
+            return (
+                <div className="min-h-screen login-bg flex items-center justify-center px-4">
+                    <div className="max-w-md w-full">
+                        {/* Logo and Title */}
+                        <div className="text-center mb-8">
+                            <div className="w-20 h-20 bg-white rounded-full flex items-center justify-center mx-auto mb-4 floating-animation">
+                                <span className="text-4xl">🏢</span>
+                            </div>
+                            <h1 className="text-4xl font-bold text-white mb-2">PantryPro</h1>
+                            <p className="text-white opacity-90">Office Pantry Management System</p>
+                        </div>
+
+                        {/* Login Form */}
+                        <div className="bg-white rounded-2xl shadow-2xl p-8">
+                            <h2 className="text-2xl font-bold text-gray-900 text-center mb-6">Welcome Back</h2>
+                            
+                            {/* Quick Login Buttons */}
+                            <div className="grid grid-cols-2 gap-3 mb-6">
+                                <button 
+                                    onClick={() => quickLogin('admin')}
+                                    className="bg-blue-100 hover:bg-blue-200 text-blue-800 py-2 px-4 rounded-lg text-sm font-medium transition-colors"
+                                >
+                                    👨‍💼 Admin Demo
+                                </button>
+                                <button 
+                                    onClick={() => quickLogin('vendor')}
+                                    className="bg-orange-100 hover:bg-orange-200 text-orange-800 py-2 px-4 rounded-lg text-sm font-medium transition-colors"
+                                >
+                                    🏪 Vendor Demo
+                                </button>
+                            </div>
+
+                            <div className="text-center text-gray-500 text-sm mb-6">or login with your account</div>
+
+                            <form onSubmit={handleSubmit} className="space-y-6">
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Email Address
+                                    </label>
+                                    <input 
+                                        type="email"
+                                        value={email}
+                                        onChange={(e) => setEmail(e.target.value)}
+                                        className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                        placeholder="Enter your email"
+                                        required
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Password
+                                    </label>
+                                    <div className="relative">
+                                        <input 
+                                            type={showPassword ? "text" : "password"}
+                                            value={password}
+                                            onChange={(e) => setPassword(e.target.value)}
+                                            className="w-full border border-gray-300 rounded-lg px-4 py-3 pr-12 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                            placeholder="Enter your password"
+                                            required
+                                        />
+                                        <button 
+                                            type="button"
+                                            onClick={() => setShowPassword(!showPassword)}
+                                            className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                                        >
+                                            {showPassword ? '👁️' : '👁️‍🗨️'}
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {error && (
+                                    <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg">
+                                        {error}
+                                    </div>
+                                )}
+
+                                <button 
+                                    type="submit"
+                                    disabled={loading}
+                                    className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-lg transition-colors disabled:opacity-50"
+                                >
+                                    {loading ? 'Signing In...' : 'Sign In'}
+                                </button>
+                            </form>
+
+                            <div className="mt-6 text-center space-y-2">
+                                <button 
+                                    onClick={() => setCurrentScreen('forgot')}
+                                    className="text-blue-600 hover:text-blue-700 text-sm"
+                                >
+                                    Forgot your password?
+                                </button>
+                                <div className="text-gray-600 text-sm">
+                                    Don't have an account?{' '}
+                                    <button 
+                                        onClick={() => setCurrentScreen('register')}
+                                        className="text-blue-600 hover:text-blue-700 font-medium"
+                                    >
+                                        Sign up
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // Register Screen Component
+        const RegisterScreen = ({ setCurrentScreen, authAPI }) => {
+            const [formData, setFormData] = React.useState({
+                name: '',
+                email: '',
+                password: '',
+                confirmPassword: '',
+                role: 'admin'
+            });
+            const [loading, setLoading] = React.useState(false);
+            const [error, setError] = React.useState('');
+            const [success, setSuccess] = React.useState('');
+            const [showPassword, setShowPassword] = React.useState(false);
+
+            const handleChange = (e) => {
+                setFormData({
+                    ...formData,
+                    [e.target.name]: e.target.value
+                });
+            };
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                setError('');
+                setSuccess('');
+
+                if (formData.password !== formData.confirmPassword) {
+                    setError('Passwords do not match');
+                    return;
+                }
+
+                if (formData.password.length < 6) {
+                    setError('Password must be at least 6 characters long');
+                    return;
+                }
+
+                setLoading(true);
+
+                try {
+                    const response = await authAPI.register(formData.email, formData.password, formData.role, formData.name);
+                    setSuccess(response.message);
+                    setTimeout(() => {
+                        setCurrentScreen('verify');
+                    }, 2000);
+                } catch (err) {
+                    setError(err.message);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            return (
+                <div className="min-h-screen login-bg flex items-center justify-center px-4">
+                    <div className="max-w-md w-full">
+                        <div className="text-center mb-8">
+                            <div className="w-20 h-20 bg-white rounded-full flex items-center justify-center mx-auto mb-4">
+                                <span className="text-4xl">🏢</span>
+                            </div>
+                            <h1 className="text-4xl font-bold text-white mb-2">Join PantryPro</h1>
+                            <p className="text-white opacity-90">Create your account to get started</p>
+                        </div>
+
+                        <div className="bg-white rounded-2xl shadow-2xl p-8">
+                            <h2 className="text-2xl font-bold text-gray-900 text-center mb-6">Create Account</h2>
+                            
+                            <form onSubmit={handleSubmit} className="space-y-6">
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Full Name
+                                    </label>
+                                    <input 
+                                        type="text"
+                                        name="name"
+                                        value={formData.name}
+                                        onChange={handleChange}
+                                        className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                        placeholder="Enter your full name"
+                                        required
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Email Address
+                                    </label>
+                                    <input 
+                                        type="email"
+                                        name="email"
+                                        value={formData.email}
+                                        onChange={handleChange}
+                                        className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                        placeholder="Enter your email"
+                                        required
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Role
+                                    </label>
+                                    <select 
+                                        name="role"
+                                        value={formData.role}
+                                        onChange={handleChange}
+                                        className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    >
+                                        <option value="admin">👨‍💼 Admin</option>
+                                        <option value="vendor">🏪 Vendor</option>
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Password
+                                    </label>
+                                    <div className="relative">
+                                        <input 
+                                            type={showPassword ? "text" : "password"}
+                                            name="password"
+                                            value={formData.password}
+                                            onChange={handleChange}
+                                            className="w-full border border-gray-300 rounded-lg px-4 py-3 pr-12 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                            placeholder="Create a password"
+                                            required
+                                        />
+                                        <button 
+                                            type="button"
+                                            onClick={() => setShowPassword(!showPassword)}
+                                            className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                                        >
+                                            {showPassword ? '👁️' : '👁️‍🗨️'}
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Confirm Password
+                                    </label>
+                                    <input 
+                                        type={showPassword ? "text" : "password"}
+                                        name="confirmPassword"
+                                        value={formData.confirmPassword}
+                                        onChange={handleChange}
+                                        className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                        placeholder="Confirm your password"
+                                        required
+                                    />
+                                </div>
+
+                                {error && (
+                                    <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg">
+                                        {error}
+                                    </div>
+                                )}
+
+                                {success && (
+                                    <div className="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded-lg">
+                                        {success}
+                                    </div>
+                                )}
+
+                                <button 
+                                    type="submit"
+                                    disabled={loading}
+                                    className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-lg transition-colors disabled:opacity-50"
+                                >
+                                    {loading ? 'Creating Account...' : 'Create Account'}
+                                </button>
+                            </form>
+
+                            <div className="mt-6 text-center">
+                                <div className="text-gray-600 text-sm">
+                                    Already have an account?{' '}
+                                    <button 
+                                        onClick={() => setCurrentScreen('login')}
+                                        className="text-blue-600 hover:text-blue-700 font-medium"
+                                    >
+                                        Sign in
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // Email Verification Screen Component
+        const VerificationScreen = ({ setCurrentScreen, authAPI }) => {
+            const [email, setEmail] = React.useState('');
+            const [verificationCode, setVerificationCode] = React.useState('');
+            const [loading, setLoading] = React.useState(false);
+            const [resending, setResending] = React.useState(false);
+            const [error, setError] = React.useState('');
+            const [success, setSuccess] = React.useState('');
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                setError('');
+                setSuccess('');
+                setLoading(true);
+
+                try {
+                    const response = await authAPI.verifyEmail(email, verificationCode);
+                    setSuccess(response.message);
+                    setTimeout(() => {
+                        setCurrentScreen('login');
+                    }, 2000);
+                } catch (err) {
+                    setError(err.message);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            const handleResendCode = async () => {
+                if (!email) {
+                    setError('Please enter your email address first');
+                    return;
+                }
+
+                setError('');
+                setSuccess('');
+                setResending(true);
+
+                try {
+                    const response = await authAPI.resendVerificationCode(email);
+                    setSuccess(response.message);
+                } catch (err) {
+                    setError(err.message);
+                } finally {
+                    setResending(false);
+                }
+            };
+
+            return (
+                <div className="min-h-screen login-bg flex items-center justify-center px-4">
+                    <div className="max-w-md w-full">
+                        <div className="text-center mb-8">
+                            <div className="w-20 h-20 bg-white rounded-full flex items-center justify-center mx-auto mb-4">
+                                <span className="text-4xl">📧</span>
+                            </div>
+                            <h1 className="text-4xl font-bold text-white mb-2">Verify Email</h1>
+                            <p className="text-white opacity-90">Enter the verification code sent to your email</p>
+                        </div>
+
+                        <div className="bg-white rounded-2xl shadow-2xl p-8">
+                            <h2 className="text-2xl font-bold text-gray-900 text-center mb-6">Email Verification</h2>
+                            
+                            <form onSubmit={handleSubmit} className="space-y-6">
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Email Address
+                                    </label>
+                                    <input 
+                                        type="email"
+                                        value={email}
+                                        onChange={(e) => setEmail(e.target.value)}
+                                        className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                        placeholder="Enter your email"
+                                        required
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Verification Code
+                                    </label>
+                                    <input 
+                                        type="text"
+                                        value={verificationCode}
+                                        onChange={(e) => setVerificationCode(e.target.value)}
+                                        className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 focus:border-transparent text-center text-2xl tracking-widest"
+                                        placeholder="000000"
+                                        maxLength="6"
+                                        required
+                                    />
+                                    <p className="text-sm text-gray-600 mt-2">
+                                        Check your email for the 6-digit verification code
+                                    </p>
+                                </div>
+
+                                {error && (
+                                    <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg">
+                                        {error}
+                                    </div>
+                                )}
+
+                                {success && (
+                                    <div className="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded-lg">
+                                        {success}
+                                    </div>
+                                )}
+
+                                <button 
+                                    type="submit"
+                                    disabled={loading}
+                                    className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-lg transition-colors disabled:opacity-50"
+                                >
+                                    {loading ? 'Verifying...' : 'Verify Email'}
+                                </button>
+                            </form>
+
+                            <div className="mt-6 text-center space-y-2">
+                                <button 
+                                    onClick={handleResendCode}
+                                    disabled={resending}
+                                    className="text-blue-600 hover:text-blue-700 text-sm disabled:opacity-50"
+                                >
+                                    {resending ? 'Sending...' : 'Resend verification code'}
+                                </button>
+                                <div className="text-gray-600 text-sm">
+                                    <button 
+                                        onClick={() => setCurrentScreen('login')}
+                                        className="text-blue-600 hover:text-blue-700 font-medium"
+                                    >
+                                        Back to login
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // Forgot Password Screen Component
+        const ForgotPasswordScreen = ({ setCurrentScreen, authAPI }) => {
+            const [email, setEmail] = React.useState('');
+            const [loading, setLoading] = React.useState(false);
+            const [error, setError] = React.useState('');
+            const [success, setSuccess] = React.useState('');
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                setError('');
+                setSuccess('');
+                setLoading(true);
+
+                try {
+                    const response = await authAPI.forgotPassword(email);
+                    setSuccess(response.message);
+                    setTimeout(() => {
+                        setCurrentScreen('reset');
+                    }, 2000);
+                } catch (err) {
+                    setError(err.message);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            return (
+                <div className="min-h-screen login-bg flex items-center justify-center px-4">
+                    <div className="max-w-md w-full">
+                        <div className="text-center mb-8">
+                            <div className="w-20 h-20 bg-white rounded-full flex items-center justify-center mx-auto mb-4">
+                                <span className="text-4xl">🔐</span>
+                            </div>
+                            <h1 className="text-4xl font-bold text-white mb-2">Reset Password</h1>
+                            <p className="text-white opacity-90">Enter your email to receive a reset code</p>
+                        </div>
+
+                        <div className="bg-white rounded-2xl shadow-2xl p-8">
+                            <h2 className="text-2xl font-bold text-gray-900 text-center mb-6">Forgot Password</h2>
+                            
+                            <form onSubmit={handleSubmit} className="space-y-6">
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Email Address
+                                    </label>
+                                    <input 
+                                        type="email"
+                                        value={email}
+                                        onChange={(e) => setEmail(e.target.value)}
+                                        className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                        placeholder="Enter your email"
+                                        required
+                                    />
+                                    <p className="text-sm text-gray-600 mt-2">
+                                        We'll send you a password reset code
+                                    </p>
+                                </div>
+
+                                {error && (
+                                    <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg">
+                                        {error}
+                                    </div>
+                                )}
+
+                                {success && (
+                                    <div className="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded-lg">
+                                        {success}
+                                    </div>
+                                )}
+
+                                <button 
+                                    type="submit"
+                                    disabled={loading}
+                                    className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-lg transition-colors disabled:opacity-50"
+                                >
+                                    {loading ? 'Sending...' : 'Send Reset Code'}
+                                </button>
+                            </form>
+
+                            <div className="mt-6 text-center">
+                                <div className="text-gray-600 text-sm">
+                                    Remember your password?{' '}
+                                    <button 
+                                        onClick={() => setCurrentScreen('login')}
+                                        className="text-blue-600 hover:text-blue-700 font-medium"
+                                    >
+                                        Back to login
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // Reset Password Screen Component
+        const ResetPasswordScreen = ({ setCurrentScreen, authAPI }) => {
+            const [formData, setFormData] = React.useState({
+                email: '',
+                resetCode: '',
+                newPassword: '',
+                confirmPassword: ''
+            });
+            const [loading, setLoading] = React.useState(false);
+            const [error, setError] = React.useState('');
+            const [success, setSuccess] = React.useState('');
+            const [showPassword, setShowPassword] = React.useState(false);
+
+            const handleChange = (e) => {
+                setFormData({
+                    ...formData,
+                    [e.target.name]: e.target.value
+                });
+            };
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                setError('');
+                setSuccess('');
+
+                if (formData.newPassword !== formData.confirmPassword) {
+                    setError('Passwords do not match');
+                    return;
+                }
+
+                if (formData.newPassword.length < 6) {
+                    setError('Password must be at least 6 characters long');
+                    return;
+                }
+
+                setLoading(true);
+
+                try {
+                    const response = await authAPI.resetPassword(formData.email, formData.resetCode, formData.newPassword);
+                    setSuccess(response.message);
+                    setTimeout(() => {
+                        setCurrentScreen('login');
+                    }, 2000);
+                } catch (err) {
+                    setError(err.message);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            return (
+                <div className="min-h-screen login-bg flex items-center justify-center px-4">
+                    <div className="max-w-md w-full">
+                        <div className="text-center mb-8">
+                            <div className="w-20 h-20 bg-white rounded-full flex items-center justify-center mx-auto mb-4">
+                                <span className="text-4xl">🔑</span>
+                            </div>
+                            <h1 className="text-4xl font-bold text-white mb-2">New Password</h1>
+                            <p className="text-white opacity-90">Enter the reset code and your new password</p>
+                        </div>
+
+                        <div className="bg-white rounded-2xl shadow-2xl p-8">
+                            <h2 className="text-2xl font-bold text-gray-900 text-center mb-6">Reset Password</h2>
+                            
+                            <form onSubmit={handleSubmit} className="space-y-6">
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Email Address
+                                    </label>
+                                    <input 
+                                        type="email"
+                                        name="email"
+                                        value={formData.email}
+                                        onChange={handleChange}
+                                        className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                        placeholder="Enter your email"
+                                        required
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Reset Code
+                                    </label>
+                                    <input 
+                                        type="text"
+                                        name="resetCode"
+                                        value={formData.resetCode}
+                                        onChange={handleChange}
+                                        className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 focus:border-transparent text-center text-2xl tracking-widest"
+                                        placeholder="000000"
+                                        maxLength="6"
+                                        required
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        New Password
+                                    </label>
+                                    <div className="relative">
+                                        <input 
+                                            type={showPassword ? "text" : "password"}
+                                            name="newPassword"
+                                            value={formData.newPassword}
+                                            onChange={handleChange}
+                                            className="w-full border border-gray-300 rounded-lg px-4 py-3 pr-12 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                            placeholder="Enter new password"
+                                            required
+                                        />
+                                        <button 
+                                            type="button"
+                                            onClick={() => setShowPassword(!showPassword)}
+                                            className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                                        >
+                                            {showPassword ? '👁️' : '👁️‍🗨️'}
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Confirm New Password
+                                    </label>
+                                    <input 
+                                        type={showPassword ? "text" : "password"}
+                                        name="confirmPassword"
+                                        value={formData.confirmPassword}
+                                        onChange={handleChange}
+                                        className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                        placeholder="Confirm new password"
+                                        required
+                                    />
+                                </div>
+
+                                {error && (
+                                    <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg">
+                                        {error}
+                                    </div>
+                                )}
+
+                                {success && (
+                                    <div className="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded-lg">
+                                        {success}
+                                    </div>
+                                )}
+
+                                <button 
+                                    type="submit"
+                                    disabled={loading}
+                                    className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-lg transition-colors disabled:opacity-50"
+                                >
+                                    {loading ? 'Resetting...' : 'Reset Password'}
+                                </button>
+                            </form>
+
+                            <div className="mt-6 text-center">
+                                <div className="text-gray-600 text-sm">
+                                    <button 
+                                        onClick={() => setCurrentScreen('login')}
+                                        className="text-blue-600 hover:text-blue-700 font-medium"
+                                    >
+                                        Back to login
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // Navigation Component (Updated)
+        const Navigation = ({ currentScreen, setCurrentScreen, currentUser, onLogout }) => {
+            return (
+                <nav className="gradient-bg text-white shadow-lg">
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                        <div className="flex justify-between items-center h-16">
+                            <div className="flex items-center space-x-3">
+                                <div className="w-10 h-10 bg-white rounded-lg flex items-center justify-center">
+                                    <span className="text-2xl">🏢</span>
+                                </div>
+                                <h1 className="text-xl font-bold cursor-pointer" onClick={() => setCurrentScreen('dashboard')}>
+                                    PantryPro
+                                </h1>
+                            </div>
+                            <div className="flex items-center space-x-4">
+                                <div className="flex items-center space-x-2">
+                                    <span className="text-sm opacity-90">
+                                        {currentUser.role === 'admin' ? '👨‍💼' : '🏪'} {currentUser.name}
+                                    </span>
+                                    <span className="text-xs bg-white bg-opacity-20 px-2 py-1 rounded-full">
+                                        {currentUser.role}
+                                    </span>
+                                </div>
+                                <button 
+                                    onClick={onLogout}
+                                    className="bg-white bg-opacity-20 hover:bg-opacity-30 text-white px-3 py-1 rounded-lg text-sm transition-colors"
+                                >
+                                    Logout
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </nav>
+            );
+        };
+
+        // Dashboard Component (Updated to show role-based content)
+        const Dashboard = ({ setCurrentScreen, items, userRole }) => {
+            const totalStock = items.reduce((sum, item) => sum + item.stock, 0);
+            const totalConsumed = items.reduce((sum, item) => sum + item.consumed, 0);
+            const totalValue = items.reduce((sum, item) => sum + (item.consumed * item.price), 0);
+            const lowStockItems = items.filter(item => item.stock < 20).length;
+
+            return (
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                    <div className="mb-8">
+                        <h2 className="text-3xl font-bold text-gray-900 mb-2">
+                            {userRole === 'admin' ? 'Admin Dashboard' : 'Vendor Dashboard'}
+                        </h2>
+                        <p className="text-gray-600">
+                            {userRole === 'admin' 
+                                ? 'Manage your office pantry efficiently with real-time tracking'
+                                : 'Monitor your product sales and manage pricing'
+                            }
+                        </p>
+                    </div>
+
+                    {/* Stats Cards */}
+                    <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+                        <StatsCard 
+                            title="Total Stock" 
+                            value={totalStock} 
+                            icon="📦" 
+                            color="blue"
+                            subtitle="items available"
+                        />
+                        <StatsCard 
+                            title="Monthly Consumption" 
+                            value={totalConsumed} 
+                            icon="☕" 
+                            color="green"
+                            subtitle="items consumed"
+                        />
+                        <StatsCard 
+                            title="Monthly Value" 
+                            value={`₹${totalValue}`} 
+                            icon="💰" 
+                            color="purple"
+                            subtitle="total worth"
+                        />
+                        <StatsCard 
+                            title="Low Stock Alerts" 
+                            value={lowStockItems} 
+                            icon="⚠️" 
+                            color="orange"
+                            subtitle="items need restock"
+                        />
+                    </div>
+
+                    {/* Role-based Action Cards */}
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                        {userRole === 'admin' ? (
+                            <ActionSection 
+                                title="Admin Functions"
+                                icon="👨‍💼"
+                                color="blue"
+                                actions={[
+                                    { name: 'Log Consumption', desc: 'Track daily pantry usage', icon: '📝', screen: 'consumption' },
+                                    { name: 'Generate Reports', desc: 'View consumption analytics', icon: '📈', screen: 'reports' },
+                                    { name: 'Manage Inventory', desc: 'Monitor stock levels', icon: '📦', screen: 'inventory' }
+                                ]}
+                                setCurrentScreen={setCurrentScreen}
+                            />
+                        ) : (
+                            <ActionSection 
+                                title="Vendor Functions"
+                                icon="🏪"
+                                color="orange"
+                                actions={[
+                                    { name: 'Manage Pricing', desc: 'Set item prices', icon: '💰', screen: 'pricing' },
+                                    { name: 'Generate Invoices', desc: 'Create monthly bills', icon: '🧾', screen: 'invoicing' },
+                                    { name: 'Sales Analytics', desc: 'Monitor revenue trends', icon: '📊', screen: 'reports' }
+                                ]}
+                                setCurrentScreen={setCurrentScreen}
+                            />
+                        )}
+                        
+                        <ActionSection 
+                            title="Common Functions"
+                            icon="⚙️"
+                            color={userRole === 'admin' ? 'green' : 'blue'}
+                            actions={[
+                                { name: 'View Reports', desc: 'Detailed analytics', icon: '📊', screen: 'reports' },
+                                { name: 'Inventory Status', desc: 'Check stock levels', icon: '📋', screen: 'inventory' },
+                                { name: 'Monthly Summary', desc: 'Overview of activities', icon: '📅', screen: 'reports' }
+                            ]}
+                            setCurrentScreen={setCurrentScreen}
+                        />
+                    </div>
+                </div>
+            );
+        };
+
+        // Stats Card Component
+        const StatsCard = ({ title, value, icon, color, subtitle }) => {
+            const colorClasses = {
+                blue: 'bg-blue-100',
+                green: 'bg-green-100',
+                purple: 'bg-purple-100',
+                orange: 'bg-orange-100'
+            };
+
+            return (
+                <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
+                    <div className="flex items-center justify-between">
+                        <div>
+                            <p className="text-sm font-medium text-gray-600">{title}</p>
+                            <p className="text-2xl font-bold text-gray-900">{value}</p>
+                        </div>
+                        <div className={`w-12 h-12 ${colorClasses[color]} rounded-lg flex items-center justify-center`}>
+                            <span className="text-2xl">{icon}</span>
+                        </div>
+                    </div>
+                    <div className="mt-4">
+                        <span className="text-gray-500 text-sm">{subtitle}</span>
+                    </div>
+                </div>
+            );
+        };
+
+        // Action Section Component
+        const ActionSection = ({ title, icon, color, actions, setCurrentScreen }) => {
+            const colorClasses = {
+                blue: 'from-blue-500 to-blue-600',
+                orange: 'from-orange-500 to-orange-600',
+                green: 'from-green-500 to-green-600'
+            };
+
+            return (
+                <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+                    <div className={`bg-gradient-to-r ${colorClasses[color]} px-6 py-4`}>
+                        <h3 className="text-xl font-semibold text-white flex items-center">
+                            <span className="mr-3">{icon}</span>
+                            {title}
+                        </h3>
+                    </div>
+                    <div className="p-6 space-y-4">
+                        {actions.map((action, index) => (
+                            <button 
+                                key={index}
+                                onClick={() => setCurrentScreen(action.screen)}
+                                className={`w-full bg-${color}-50 hover:bg-${color}-100 border border-${color}-200 rounded-lg p-4 text-left transition-all card-hover`}
+                            >
+                                <div className="flex items-center justify-between">
+                                    <div>
+                                        <h4 className="font-semibold text-gray-900">{action.name}</h4>
+                                        <p className="text-sm text-gray-600">{action.desc}</p>
+                                    </div>
+                                    <span className="text-2xl">{action.icon}</span>
+                                </div>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            );
+        };
+
+        // Consumption Logging Component
+        const ConsumptionLogging = ({ items, api, loadItems, setCurrentScreen }) => {
+            const [selectedItem, setSelectedItem] = React.useState('');
+            const [quantity, setQuantity] = React.useState('');
+            const [department, setDepartment] = React.useState('');
+            const [type, setType] = React.useState('employee');
+            const [loading, setLoading] = React.useState(false);
+            const [message, setMessage] = React.useState('');
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                if (!selectedItem || !quantity || !department) {
+                    setMessage('Please fill all fields');
+                    return;
+                }
+
+                setLoading(true);
+                try {
+                    await api.logConsumption({
+                        itemId: parseInt(selectedItem),
+                        quantity: parseInt(quantity),
+                        department,
+                        type
+                    });
+                    await loadItems();
+                    setMessage('Consumption logged successfully!');
+                    setSelectedItem('');
+                    setQuantity('');
+                    setDepartment('');
+                } catch (error) {
+                    setMessage('Error logging consumption');
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            return (
+                <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-8">
+                        <div className="flex items-center justify-between mb-6">
+                            <h2 className="text-2xl font-bold text-gray-900">Log Consumption</h2>
+                            <button 
+                                onClick={() => setCurrentScreen('dashboard')}
+                                className="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-lg transition-colors flex items-center space-x-2"
+                            >
+                                <span>←</span>
+                                <span>Back to Dashboard</span>
+                            </button>
+                        </div>
+                        
+                        <form onSubmit={handleSubmit} className="space-y-6">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Select Item
+                                    </label>
+                                    <select 
+                                        value={selectedItem}
+                                        onChange={(e) => setSelectedItem(e.target.value)}
+                                        className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    >
+                                        <option value="">Choose an item...</option>
+                                        {items.map(item => (
+                                            <option key={item.id} value={item.id}>
+                                                {item.name} (Stock: {item.stock})
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Quantity
+                                    </label>
+                                    <input 
+                                        type="number"
+                                        value={quantity}
+                                        onChange={(e) => setQuantity(e.target.value)}
+                                        className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                        placeholder="Enter quantity"
+                                        min="1"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Department
+                                    </label>
+                                    <input 
+                                        type="text"
+                                        value={department}
+                                        onChange={(e) => setDepartment(e.target.value)}
+                                        className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                        placeholder="e.g., Marketing, IT, HR"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        Consumer Type
+                                    </label>
+                                    <select 
+                                        value={type}
+                                        onChange={(e) => setType(e.target.value)}
+                                        className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    >
+                                        <option value="employee">Employee</option>
+                                        <option value="visitor">Visitor</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <button 
+                                type="submit"
+                                disabled={loading}
+                                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-lg transition-colors disabled:opacity-50"
+                            >
+                                {loading ? 'Logging...' : 'Log Consumption'}
+                            </button>
+                        </form>
+
+                        {message && (
+                            <div className={`mt-4 p-4 rounded-lg ${message.includes('Error') ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
+                                {message}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+        // Inventory Management Component
+        const InventoryManagement = ({ items, api, loadItems, setCurrentScreen }) => {
+            const [editingItem, setEditingItem] = React.useState(null);
+            const [newStock, setNewStock] = React.useState('');
+            const [loading, setLoading] = React.useState(false);
+
+            const handleUpdateStock = async (itemId) => {
+                if (!newStock) return;
+                
+                setLoading(true);
+                try {
+                    await api.updateStock(itemId, parseInt(newStock));
+                    await loadItems();
+                    setEditingItem(null);
+                    setNewStock('');
+                } catch (error) {
+                    console.error('Error updating stock:', error);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            return (
+                <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-8">
+                        <div className="flex items-center justify-between mb-6">
+                            <h2 className="text-2xl font-bold text-gray-900">Inventory Management</h2>
+                            <button 
+                                onClick={() => setCurrentScreen('dashboard')}
+                                className="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-lg transition-colors flex items-center space-x-2"
+                            >
+                                <span>←</span>
+                                <span>Back to Dashboard</span>
+                            </button>
+                        </div>
+                        
+                        <div className="overflow-x-auto">
+                            <table className="w-full table-auto">
+                                <thead>
+                                    <tr className="border-b border-gray-200">
+                                        <th className="text-left py-3 px-4 font-semibold text-gray-700">Item</th>
+                                        <th className="text-left py-3 px-4 font-semibold text-gray-700">Category</th>
+                                        <th className="text-left py-3 px-4 font-semibold text-gray-700">Current Stock</th>
+                                        <th className="text-left py-3 px-4 font-semibold text-gray-700">Consumed</th>
+                                        <th className="text-left py-3 px-4 font-semibold text-gray-700">Status</th>
+                                        <th className="text-left py-3 px-4 font-semibold text-gray-700">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {items.map(item => (
+                                        <tr key={item.id} className="border-b border-gray-100 hover:bg-gray-50">
+                                            <td className="py-4 px-4 font-medium text-gray-900">{item.name}</td>
+                                            <td className="py-4 px-4 text-gray-600">{item.category}</td>
+                                            <td className="py-4 px-4">
+                                                {editingItem === item.id ? (
+                                                    <div className="flex items-center space-x-2">
+                                                        <input 
+                                                            type="number"
+                                                            value={newStock}
+                                                            onChange={(e) => setNewStock(e.target.value)}
+                                                            className="w-20 border border-gray-300 rounded px-2 py-1 text-sm"
+                                                            placeholder={item.stock.toString()}
+                                                        />
+                                                        <button 
+                                                            onClick={() => handleUpdateStock(item.id)}
+                                                            disabled={loading}
+                                                            className="bg-green-600 hover:bg-green-700 text-white px-2 py-1 rounded text-sm"
+                                                        >
+                                                            Save
+                                                        </button>
+                                                        <button 
+                                                            onClick={() => {setEditingItem(null); setNewStock('');}}
+                                                            className="bg-gray-500 hover:bg-gray-600 text-white px-2 py-1 rounded text-sm"
+                                                        >
+                                                            Cancel
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    <span className="text-gray-900">{item.stock}</span>
+                                                )}
+                                            </td>
+                                            <td className="py-4 px-4 text-gray-600">{item.consumed}</td>
+                                            <td className="py-4 px-4">
+                                                <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                                                    item.stock < 10 ? 'bg-red-100 text-red-800' :
+                                                    item.stock < 20 ? 'bg-yellow-100 text-yellow-800' :
+                                                    'bg-green-100 text-green-800'
+                                                }`}>
+                                                    {item.stock < 10 ? 'Critical' : item.stock < 20 ? 'Low' : 'Good'}
+                                                </span>
+                                            </td>
+                                            <td className="py-4 px-4">
+                                                {editingItem !== item.id && (
+                                                    <button 
+                                                        onClick={() => {setEditingItem(item.id); setNewStock(item.stock.toString());}}
+                                                        className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1 rounded text-sm"
+                                                    >
+                                                        Update Stock
+                                                    </button>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // Pricing Management Component
+        const PricingManagement = ({ items, api, loadItems, setCurrentScreen }) => {
+            const [editingItem, setEditingItem] = React.useState(null);
+            const [newPrice, setNewPrice] = React.useState('');
+            const [loading, setLoading] = React.useState(false);
+            const [priceBackups, setPriceBackups] = React.useState([]);
+            const [showBackups, setShowBackups] = React.useState(false);
+
+            const createBackup = () => {
+                const backup = {
+                    id: Date.now(),
+                    timestamp: new Date().toLocaleString(),
+                    prices: items.map(item => ({ id: item.id, name: item.name, price: item.price }))
+                };
+                setPriceBackups(prev => [backup, ...prev.slice(0, 4)]); // Keep last 5 backups
+                return backup;
+            };
+
+            const handleUpdatePrice = async (itemId) => {
+                if (!newPrice) return;
+                
+                // Create backup before updating
+                createBackup();
+                
+                setLoading(true);
+                try {
+                    await api.updateItemPrice(itemId, parseFloat(newPrice));
+                    await loadItems();
+                    setEditingItem(null);
+                    setNewPrice('');
+                } catch (error) {
+                    console.error('Error updating price:', error);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            const restoreFromBackup = async (backup) => {
+                setLoading(true);
+                try {
+                    // Restore all prices from backup
+                    for (const item of backup.prices) {
+                        await api.updateItemPrice(item.id, item.price);
+                    }
+                    await loadItems();
+                    setShowBackups(false);
+                } catch (error) {
+                    console.error('Error restoring backup:', error);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            const handleBulkPriceUpdate = async (percentage, operation) => {
+                // Create backup before bulk update
+                createBackup();
+                
+                setLoading(true);
+                try {
+                    for (const item of items) {
+                        const newPrice = operation === 'increase' 
+                            ? item.price * (1 + percentage / 100)
+                            : item.price * (1 - percentage / 100);
+                        await api.updateItemPrice(item.id, Math.max(0.01, newPrice)); // Minimum price of 0.01
+                    }
+                    await loadItems();
+                } catch (error) {
+                    console.error('Error updating bulk prices:', error);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            return (
+                <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-8">
+                        <div className="flex justify-between items-center mb-6">
+                            <h2 className="text-2xl font-bold text-gray-900">Pricing Management</h2>
+                            <div className="flex items-center space-x-3">
+                                <button 
+                                    onClick={() => setCurrentScreen('dashboard')}
+                                    className="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-lg transition-colors flex items-center space-x-2"
+                                >
+                                    <span>←</span>
+                                    <span>Back to Dashboard</span>
+                                </button>
+                                <button 
+                                    onClick={() => setShowBackups(!showBackups)}
+                                    className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-colors"
+                                >
+                                    {showBackups ? 'Hide Backups' : 'View Backups'} ({priceBackups.length})
+                                </button>
+                                <button 
+                                    onClick={() => handleBulkPriceUpdate(10, 'increase')}
+                                    disabled={loading}
+                                    className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg transition-colors disabled:opacity-50"
+                                >
+                                    +10% All Prices
+                                </button>
+                                <button 
+                                    onClick={() => handleBulkPriceUpdate(10, 'decrease')}
+                                    disabled={loading}
+                                    className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg transition-colors disabled:opacity-50"
+                                >
+                                    -10% All Prices
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Backup Panel */}
+                        {showBackups && (
+                            <div className="mb-6 p-4 bg-gray-50 rounded-lg border border-gray-200">
+                                <h3 className="text-lg font-semibold text-gray-900 mb-4">Price Backups</h3>
+                                {priceBackups.length === 0 ? (
+                                    <p className="text-gray-600">No backups available. Backups are created automatically when you update prices.</p>
+                                ) : (
+                                    <div className="space-y-3">
+                                        {priceBackups.map(backup => (
+                                            <div key={backup.id} className="flex justify-between items-center p-3 bg-white rounded border">
+                                                <div>
+                                                    <p className="font-medium text-gray-900">Backup from {backup.timestamp}</p>
+                                                    <p className="text-sm text-gray-600">
+                                                        {backup.prices.length} items - 
+                                                        Total value: ₹{backup.prices.reduce((sum, item) => sum + item.price, 0).toFixed(2)}
+                                                    </p>
+                                                </div>
+                                                <button 
+                                                    onClick={() => restoreFromBackup(backup)}
+                                                    disabled={loading}
+                                                    className="bg-orange-600 hover:bg-orange-700 text-white px-3 py-1 rounded text-sm transition-colors disabled:opacity-50"
+                                                >
+                                                    Restore
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                        
+                        <div className="overflow-x-auto">
+                            <table className="w-full table-auto">
+                                <thead>
+                                    <tr className="border-b border-gray-200">
+                                        <th className="text-left py-3 px-4 font-semibold text-gray-700">Item</th>
+                                        <th className="text-left py-3 px-4 font-semibold text-gray-700">Category</th>
+                                        <th className="text-left py-3 px-4 font-semibold text-gray-700">Current Price</th>
+                                        <th className="text-left py-3 px-4 font-semibold text-gray-700">Quantity Sold</th>
+                                        <th className="text-left py-3 px-4 font-semibold text-gray-700">Revenue</th>
+                                        <th className="text-left py-3 px-4 font-semibold text-gray-700">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {items.map(item => (
+                                        <tr key={item.id} className="border-b border-gray-100 hover:bg-gray-50">
+                                            <td className="py-4 px-4 font-medium text-gray-900">{item.name}</td>
+                                            <td className="py-4 px-4 text-gray-600">{item.category}</td>
+                                            <td className="py-4 px-4">
+                                                {editingItem === item.id ? (
+                                                    <div className="flex items-center space-x-2">
+                                                        <span className="text-gray-500">₹</span>
+                                                        <input 
+                                                            type="number"
+                                                            step="0.01"
+                                                            value={newPrice}
+                                                            onChange={(e) => setNewPrice(e.target.value)}
+                                                            className="w-20 border border-gray-300 rounded px-2 py-1 text-sm"
+                                                            placeholder={item.price.toString()}
+                                                        />
+                                                        <button 
+                                                            onClick={() => handleUpdatePrice(item.id)}
+                                                            disabled={loading}
+                                                            className="bg-green-600 hover:bg-green-700 text-white px-2 py-1 rounded text-sm"
+                                                        >
+                                                            Save
+                                                        </button>
+                                                        <button 
+                                                            onClick={() => {setEditingItem(null); setNewPrice('');}}
+                                                            className="bg-gray-500 hover:bg-gray-600 text-white px-2 py-1 rounded text-sm"
+                                                        >
+                                                            Cancel
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    <span className="text-gray-900">₹{item.price}</span>
+                                                )}
+                                            </td>
+                                            <td className="py-4 px-4 text-gray-600">{item.consumed}</td>
+                                            <td className="py-4 px-4 font-medium text-green-600">₹{item.consumed * item.price}</td>
+                                            <td className="py-4 px-4">
+                                                {editingItem !== item.id && (
+                                                    <button 
+                                                        onClick={() => {setEditingItem(item.id); setNewPrice(item.price.toString());}}
+                                                        className="bg-orange-600 hover:bg-orange-700 text-white px-3 py-1 rounded text-sm"
+                                                    >
+                                                        Update Price
+                                                    </button>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // Invoice Generation Component
+        const InvoiceGeneration = ({ api, setCurrentScreen }) => {
+            const [invoices, setInvoices] = React.useState([]);
+            const [loading, setLoading] = React.useState(false);
+            const [generating, setGenerating] = React.useState(false);
+            const [downloading, setDownloading] = React.useState(null);
+
+            React.useEffect(() => {
+                setInvoices(api.invoices);
+            }, []);
+
+            const handleGenerateInvoice = async () => {
+                setGenerating(true);
+                try {
+                    const currentMonth = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+                    const newInvoice = await api.generateInvoice(currentMonth);
+                    setInvoices([...invoices, newInvoice]);
+                } catch (error) {
+                    console.error('Error generating invoice:', error);
+                } finally {
+                    setGenerating(false);
+                }
+            };
+
+            const handleDownloadInvoice = async (invoiceId) => {
+                setDownloading(invoiceId);
+                try {
+                    const pdfContent = await api.downloadInvoice(invoiceId);
+                    
+                    // Create and download file
+                    const blob = new Blob([pdfContent], { type: 'text/plain' });
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `invoice-${invoiceId}.txt`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    window.URL.revokeObjectURL(url);
+                } catch (error) {
+                    console.error('Error downloading invoice:', error);
+                } finally {
+                    setDownloading(null);
+                }
+            };
+
+            return (
+                <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-8">
+                        <div className="flex justify-between items-center mb-6">
+                            <h2 className="text-2xl font-bold text-gray-900">Invoice Generation</h2>
+                            <div className="flex items-center space-x-3">
+                                <button 
+                                    onClick={() => setCurrentScreen('dashboard')}
+                                    className="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-lg transition-colors flex items-center space-x-2"
+                                >
+                                    <span>←</span>
+                                    <span>Back to Dashboard</span>
+                                </button>
+                                <button 
+                                    onClick={handleGenerateInvoice}
+                                    disabled={generating}
+                                    className="bg-orange-600 hover:bg-orange-700 text-white font-semibold py-2 px-4 rounded-lg transition-colors disabled:opacity-50"
+                                >
+                                    {generating ? 'Generating...' : 'Generate New Invoice'}
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <div className="space-y-4">
+                            {invoices.map(invoice => (
+                                <div key={invoice.id} className="border border-gray-200 rounded-lg p-6">
+                                    <div className="flex justify-between items-start">
+                                        <div>
+                                            <h3 className="text-lg font-semibold text-gray-900">
+                                                Invoice #{invoice.id.toString().padStart(4, '0')}
+                                            </h3>
+                                            <p className="text-gray-600">Month: {invoice.month}</p>
+                                            <p className="text-2xl font-bold text-green-600 mt-2">₹{invoice.total}</p>
+                                        </div>
+                                        <div className="flex items-center space-x-3">
+                                            <span className={`px-3 py-1 rounded-full text-sm font-medium ${
+                                                invoice.status === 'paid' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+                                            }`}>
+                                                {invoice.status.toUpperCase()}
+                                            </span>
+                                            <button 
+                                                onClick={() => handleDownloadInvoice(invoice.id)}
+                                                disabled={downloading === invoice.id}
+                                                className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-colors disabled:opacity-50"
+                                            >
+                                                {downloading === invoice.id ? 'Downloading...' : 'Download'}
+                                            </button>
+                                        </div>
+                                    </div>
+                                    
+                                    {invoice.items && invoice.items.length > 0 && (
+                                        <div className="mt-4 pt-4 border-t border-gray-200">
+                                            <h4 className="font-medium text-gray-900 mb-2">Items:</h4>
+                                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2 text-sm">
+                                                {invoice.items.map((item, index) => (
+                                                    <div key={index} className="flex justify-between bg-gray-50 px-3 py-2 rounded">
+                                                        <span>{item.name} x{item.quantity}</span>
+                                                        <span className="font-medium">₹{item.total}</span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // Reports Analytics Component
+        const ReportsAnalytics = ({ items, api, setCurrentScreen }) => {
+            const [consumptionLogs, setConsumptionLogs] = React.useState([]);
+            const [loading, setLoading] = React.useState(false);
+
+            React.useEffect(() => {
+                loadConsumptionLogs();
+            }, []);
+
+            const loadConsumptionLogs = async () => {
+                setLoading(true);
+                try {
+                    const logs = await api.getConsumptionLogs();
+                    setConsumptionLogs(logs);
+                } catch (error) {
+                    console.error('Error loading consumption logs:', error);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            const totalConsumption = items.reduce((sum, item) => sum + item.consumed, 0);
+            const totalRevenue = items.reduce((sum, item) => sum + (item.consumed * item.price), 0);
+            const avgItemPrice = items.length > 0 ? (items.reduce((sum, item) => sum + item.price, 0) / items.length).toFixed(2) : 0;
+
+            return (
+                <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                    <div className="space-y-8">
+                        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-8">
+                            <div className="flex items-center justify-between mb-6">
+                                <h2 className="text-2xl font-bold text-gray-900">Reports & Analytics</h2>
+                                <button 
+                                    onClick={() => setCurrentScreen('dashboard')}
+                                    className="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-lg transition-colors flex items-center space-x-2"
+                                >
+                                    <span>←</span>
+                                    <span>Back to Dashboard</span>
+                                </button>
+                            </div>
+                            
+                            {/* Summary Stats */}
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                                <div className="bg-blue-50 rounded-lg p-6">
+                                    <h3 className="text-lg font-semibold text-blue-900">Total Consumption</h3>
+                                    <p className="text-3xl font-bold text-blue-600">{totalConsumption}</p>
+                                    <p className="text-blue-700 text-sm">items consumed this month</p>
+                                </div>
+                                <div className="bg-green-50 rounded-lg p-6">
+                                    <h3 className="text-lg font-semibold text-green-900">Total Revenue</h3>
+                                    <p className="text-3xl font-bold text-green-600">₹{totalRevenue}</p>
+                                    <p className="text-green-700 text-sm">generated this month</p>
+                                </div>
+                                <div className="bg-purple-50 rounded-lg p-6">
+                                    <h3 className="text-lg font-semibold text-purple-900">Average Price</h3>
+                                    <p className="text-3xl font-bold text-purple-600">₹{avgItemPrice}</p>
+                                    <p className="text-purple-700 text-sm">per item</p>
+                                </div>
+                            </div>
+
+                            {/* Item Performance */}
+                            <div className="mb-8">
+                                <h3 className="text-lg font-semibold text-gray-900 mb-4">Item Performance</h3>
+                                <div className="space-y-3">
+                                    {items.map(item => (
+                                        <div key={item.id} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
+                                            <div className="flex items-center space-x-4">
+                                                <div className="w-10 h-10 bg-white rounded-lg flex items-center justify-center">
+                                                    <span className="text-lg">
+                                                        {item.category === 'Beverages' ? '☕' : 
+                                                         item.category === 'Snacks' ? '🍪' : 
+                                                         item.category === 'Dairy' ? '🥛' : '📦'}
+                                                    </span>
+                                                </div>
+                                                <div>
+                                                    <h4 className="font-medium text-gray-900">{item.name}</h4>
+                                                    <p className="text-sm text-gray-600">{item.category}</p>
+                                                </div>
+                                            </div>
+                                            <div className="text-right">
+                                                <p className="font-semibold text-gray-900">{item.consumed} consumed</p>
+                                                <p className="text-sm text-green-600">₹{item.consumed * item.price} revenue</p>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+
+                            {/* Recent Consumption Logs */}
+                            <div>
+                                <h3 className="text-lg font-semibold text-gray-900 mb-4">Recent Consumption Logs</h3>
+                                <div className="overflow-x-auto">
+                                    <table className="w-full table-auto">
+                                        <thead>
+                                            <tr className="border-b border-gray-200">
+                                                <th className="text-left py-3 px-4 font-semibold text-gray-700">Date</th>
+                                                <th className="text-left py-3 px-4 font-semibold text-gray-700">Item</th>
+                                                <th className="text-left py-3 px-4 font-semibold text-gray-700">Quantity</th>
+                                                <th className="text-left py-3 px-4 font-semibold text-gray-700">Department</th>
+                                                <th className="text-left py-3 px-4 font-semibold text-gray-700">Type</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {consumptionLogs.map(log => {
+                                                const item = items.find(i => i.id === log.itemId);
+                                                return (
+                                                    <tr key={log.id} className="border-b border-gray-100 hover:bg-gray-50">
+                                                        <td className="py-3 px-4 text-gray-600">{log.date}</td>
+                                                        <td className="py-3 px-4 font-medium text-gray-900">{item?.name || 'Unknown'}</td>
+                                                        <td className="py-3 px-4 text-gray-600">{log.quantity}</td>
+                                                        <td className="py-3 px-4 text-gray-600">{log.department}</td>
+                                                        <td className="py-3 px-4">
+                                                            <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                                                                log.type === 'employee' ? 'bg-blue-100 text-blue-800' : 'bg-orange-100 text-orange-800'
+                                                            }`}>
+                                                                {log.type}
+                                                            </span>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // Loading Spinner Component
+        const LoadingSpinner = () => (
+            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                <div className="bg-white rounded-lg p-6 flex items-center space-x-3">
+                    <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
+                    <span className="text-gray-700">Loading...</span>
+                </div>
+            </div>
+        );
+
+        // Render the App
+        ReactDOM.render(<App />, document.getElementById('root'));
+    </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'98205ffe51563af5',t:'MTc1ODM2MTM2OS4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
